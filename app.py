@@ -199,11 +199,11 @@ with t_map:
   if "Schools" in selected_layers:
     m_schools = schools_all.copy()
     m_schools["r"] = 135
-           m_schools["c"] = m_schools.tier.map({
-            "top": list((220, 38, 38, 230)),
-            "strong": list((245, 158, 11, 230)),
-            "regular": list((110, 110, 110, 220))
-        })
+    m_schools["c"] = m_schools.tier.map({
+        "top": list((220, 38, 38, 230)),
+        "strong": list((245, 158, 11, 230)),
+        "regular": list((110, 110, 110, 220))
+    })
     m_schools["label"] = m_schools.name
     m_schools["info"] = m_schools.tier
     layers.append(
