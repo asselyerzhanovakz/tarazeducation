@@ -118,13 +118,13 @@ elif _route_mode == "osrm_legacy":
     _tt = "Travel times use OSRM road distances; this is not a public-transport route model."
 else:
     _tt = "Travel times estimated from straight-line distance x 1.28."
-if _special_removed:
-    _tt += f" Excluded {_special_removed} special-purpose schools."
+     _noun = "school" if _special_removed == 1 else "schools"
+     _tt += f" Excluded {_special_removed} special-purpose {_noun}."
 st.markdown(f'<div class="sub">{_src}{_tt}</div>',
             unsafe_allow_html=True)
 
 kpis = [("Study areas", f"{len(districts)}", "Representative points"),
-        ("Schools in inventory", f"{len(schools_all)}", "All loaded school records" if _real else "Illustrative sample, not city inventory"),
+        ("Schools in inventory", f"{len(schools_all)}", f"{len(schools)} active in model, {_special_removed} excluded" if _real else "Illustrative sample, not city inventory"),
         ("Children, city-wide", f"{districts.children.sum():,.0f}", "Population x child share, all areas"),
         ("Access Gini", f"{gini:.2f}" if pd.notna(gini) else "n/a", "0 = equal, 1 = unequal")]
 for col, (l, v, n) in zip(st.columns(4), kpis):
@@ -168,36 +168,84 @@ with t_over:
                "Composite = school weight x strong school + amenity weight x amenity.")
 
 with t_map:
-    layer = st.radio("Layer", ["Areas", "Schools", "Amenities"], horizontal=True,
-                     label_visibility="collapsed")
-    if layer == "Areas":
-        m = times.merge(districts[["district", "lat", "lon"]], on="district")
-        m["r"] = 120 + m.composite_min * 10
-        m["c"] = m.is_periphery.map(lambda p: [31, 95, 191, 200] if p else [150, 150, 150, 200])
-        m["label"] = m.district
-        m["info"] = m.composite_min.round(1).astype(str) + " min"
-        tip = "{label}: {info}"
-    elif layer == "Schools":
-        m = schools_all.copy()
-        m["r"] = 170
-        m["c"] = m.tier.map({"top": [31, 95, 191, 230], "strong": [96, 140, 210, 230],
-                             "regular": [170, 170, 170, 230]})
-        m["label"], m["info"] = m.name, m.tier
-        tip = "{label}: {info}"
-    else:
-        m = amenities.copy()
-        m["r"], m["c"] = 190, [[17, 17, 17, 220]] * len(m)
-        m["label"], m["info"] = m.name, m.type
-        tip = "{label}: {info}"
-    deck = pdk.Deck(
-        layers=[pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_radius="r",
-                          get_fill_color="c", pickable=True)],
-        initial_view_state=pdk.ViewState(latitude=districts.lat.mean(), longitude=districts.lon.mean(), zoom=12),
-        tooltip={"text": tip},
-        map_style="https://basemaps.cartocdn.com/gl/positron-gl-style/style.json")
-    st.pydeck_chart(deck, width="stretch")
-    st.caption("Points are representative locations, not boundaries.")
+  selected_layers = st.multiselect(
+      "Layer",
+      ["Areas", "Schools", "Amenities"],
+      default=["Areas", "Schools"],
+      label_visibility="collapsed",
+  )
+  layers = []
 
+  if "Areas" in selected_layers:
+    m_areas = times.merge(districts[["district", "lat", "lon"]], on="district")
+    m_areas["r"] = 220 + m_areas.composite_min * 12
+    m_areas["c"] = m_areas.is_periphery.map(
+        lambda p: [31, 95, 191, 85] if p else [150, 150, 150, 85]
+    )
+    m_areas["label"] = m_areas.district
+    m_areas["info"] = m_areas.composite_min.round(1).astype(str) + " min"
+    layers.append(
+        pdk.Layer(
+            "ScatterplotLayer",
+            data=m_areas,
+            get_position="[lon, lat]",
+            get_radius="r",
+            get_fill_color="c",
+            pickable=True,
+        )
+    )
+
+  if "Schools" in selected_layers:
+    m_schools = schools_all.copy()
+    m_schools["r"] = 135
+    m_schools["c"] = m_schools.tier.map({
+        "top":,
+        "strong":,
+        "regular":,
+    })
+    m_schools["label"] = m_schools.name
+    m_schools["info"] = m_schools.tier
+    layers.append(
+        pdk.Layer(
+            "ScatterplotLayer",
+            data=m_schools,
+            get_position="[lon, lat]",
+            get_radius="r",
+            get_fill_color="c",
+            pickable=True,
+        )
+    )
+
+  if "Amenities" in selected_layers:
+    m_amen = amenities.copy()
+    m_amen["r"] = 140
+    m_amen["c"] = [[35, 160, 85, 220]] * len(m_amen)
+    m_amen["label"] = m_amen.name
+    m_amen["info"] = m_amen.type
+    layers.append(
+        pdk.Layer(
+            "ScatterplotLayer",
+            data=m_amen,
+            get_position="[lon, lat]",
+            get_radius="r",
+            get_fill_color="c",
+            pickable=True,
+        )
+    )
+
+  deck = pdk.Deck(
+      layers=layers,
+      initial_view_state=pdk.ViewState(
+          latitude=districts.lat.mean(), longitude=districts.lon.mean(), zoom=11
+      ),
+      tooltip={"text": "{label}: {info}"},
+      map_style="https://cartocdn.com",
+  )
+  st.pydeck_chart(deck, width="stretch")
+  st.caption(
+      "Large circles = areas. Dots = schools (red: top, orange: strong, grey:"
+      " regular) and amenities (green)."
+  )
 with t_eq:
     a, b = st.columns(2, gap="large")
     with a:
