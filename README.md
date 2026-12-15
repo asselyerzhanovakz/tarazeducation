@@ -74,3 +74,15 @@ streamlit run app.py
 This is a screening MVP, not a validated transport or school-placement model.
 Verify school locations, ownership, capacity, school tiers, population estimates,
 study-area boundaries and amenity completeness before making policy claims.
+
+### 2GIS school inventory
+
+The app now loads `data/schools.csv` when present, otherwise it automatically loads
+`data/schools_2gis.csv`. The included 2GIS inventory contains 95 geocoded school
+records. Because the 2GIS export does not contain verified student-seat capacity
+or academic tier, the loader marks all schools as `regular` and uses an explicit
+placeholder capacity of 900 seats per school (`capacity_source` records this
+assumption). Replace these values with official school capacities and verified
+classification before interpreting 2SFCA results as real-world measurements.
+The dashboard defaults to **All schools** so the 95 records are not hidden by the
+Top & strong filter.

@@ -63,14 +63,17 @@ def scenarios_cached(walk, speed, w_school, sfca_set):
     return run_scenarios(districts, schools, amenities, walk, speed, w_school, sub)[0]
 
 
-districts, schools, amenities = load_data()
+districts, schools_all, amenities = load_data()
 
-# Exclude special-purpose schools from the general-school accessibility model.
+# Keep the complete inventory visible on the map; exclude special-purpose
+# facilities only from the general-school accessibility calculations.
 _special_removed = 0
-if "school_kind" in schools.columns:
-    _is_special = schools["school_kind"].astype(str).str.strip().str.lower().eq("special")
+if "school_kind" in schools_all.columns:
+    _is_special = schools_all["school_kind"].astype(str).str.strip().str.lower().eq("special")
     _special_removed = int(_is_special.sum())
-    schools = schools.loc[~_is_special].copy()
+    schools = schools_all.loc[~_is_special].copy()
+else:
+    schools = schools_all.copy()
 
 _route_mode = load_routed(Path(__file__).parent / "data" / "travel_matrix.csv")
 districts["district"] = districts.district.str.replace("*", "", regex=False).str.strip()
@@ -81,7 +84,7 @@ with st.sidebar:
     speed = st.slider("Bus speed, km/h", 8, 35, 18)
     w_school = st.slider("School weight", 0.0, 1.0, 0.8, 0.05)
     st.caption(f"Amenity weight {1 - w_school:.2f}")
-    sfca_set = st.radio("2SFCA schools", ["Top & strong", "All schools"],
+    sfca_set = st.radio("2SFCA schools", ["Top & strong", "All schools"], index=1,
                         help="Top & strong matches the strong-school travel time. "
                              "All schools counts every seat, including local regular schools.")
 
@@ -102,9 +105,10 @@ def wavg(df):
 c_avg, p_avg = wavg(times[~times.is_periphery]), wavg(times[times.is_periphery])
 
 st.markdown("<h1>EduAccess Taraz</h1>", unsafe_allow_html=True)
-_real = (Path(__file__).parent / "data" / "schools.csv").exists()
+_real = any((Path(__file__).parent / "data" / f).exists() for f in ("schools.csv", "schools_2gis.csv"))
+_school_source = "data/schools.csv" if (Path(__file__).parent / "data" / "schools.csv").exists() else "data/schools_2gis.csv"
 _src = (
-    f"Spatial accessibility model for Taraz ({len(schools)} schools loaded from data/schools.csv). "
+    f"Spatial accessibility model for Taraz ({len(schools)} schools loaded from {_school_source}). "
     if _real else
     f"Spatial accessibility model for Taraz. Illustrative sample data ({len(schools)} schools). "
 )
@@ -120,7 +124,7 @@ st.markdown(f'<div class="sub">{_src}{_tt}</div>',
             unsafe_allow_html=True)
 
 kpis = [("Study areas", f"{len(districts)}", "Representative points"),
-        ("Schools in model", f"{len(schools)}", "Loaded from CSV; completeness unverified" if _real else "Illustrative sample, not city inventory"),
+        ("Schools in inventory", f"{len(schools_all)}", "All loaded school records" if _real else "Illustrative sample, not city inventory"),
         ("Children, city-wide", f"{districts.children.sum():,.0f}", "Population x child share, all areas"),
         ("Access Gini", f"{gini:.2f}" if pd.notna(gini) else "n/a", "0 = equal, 1 = unequal")]
 for col, (l, v, n) in zip(st.columns(4), kpis):
@@ -174,7 +178,7 @@ with t_map:
         m["info"] = m.composite_min.round(1).astype(str) + " min"
         tip = "{label}: {info}"
     elif layer == "Schools":
-        m = schools.copy()
+        m = schools_all.copy()
         m["r"] = 170
         m["c"] = m.tier.map({"top": [31, 95, 191, 230], "strong": [96, 140, 210, 230],
                              "regular": [170, 170, 170, 230]})
@@ -266,11 +270,15 @@ with t_meth:
     )
     st.markdown("### Data status")
     def src(name, n, label):
-        return [label, f"data/{name}.csv, {n} rows", "Loaded"] if (Path(__file__).parent / "data" / f"{name}.csv").exists() \
+        data_dir = Path(__file__).parent / "data"
+        if name == "schools" and not (data_dir / "schools.csv").exists() and (data_dir / "schools_2gis.csv").exists():
+            return [label, f"data/schools_2gis.csv → normalized, {n} rows", "Loaded; verify attributes"]
+        return [label, f"data/{name}.csv, {n} rows", "Loaded"] if (data_dir / f"{name}.csv").exists() \
             else [label, f"Seed sample, {n} rows", "Unverified"]
     st.dataframe(pd.DataFrame([
         src("districts", len(districts), "Areas"),
-        src("schools", len(schools), "Schools"),
+        src("schools", len(schools_all), "Schools (inventory)"),
+        ["General schools in model", f"{len(schools)} rows", f"{_special_removed} special-purpose excluded" if _special_removed else "All included"],
         src("amenities", len(amenities), "Amenities"),
         ["Children", "Population x child share", "Estimated"],
         ["Travel distance", _dist_label, _dist_status]],
