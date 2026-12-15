@@ -118,6 +118,7 @@ elif _route_mode == "osrm_legacy":
     _tt = "Travel times use OSRM road distances; this is not a public-transport route model."
 else:
     _tt = "Travel times estimated from straight-line distance x 1.28."
+    if _special_removed:
      _noun = "school" if _special_removed == 1 else "schools"
      _tt += f" Excluded {_special_removed} special-purpose {_noun}."
 st.markdown(f'<div class="sub">{_src}{_tt}</div>',
